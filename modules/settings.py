@@ -43,6 +43,7 @@ class Settings:
     extra_wait_seconds: float
     detail_image_enabled: bool
     render_mode: str
+    render_base64: bool
     render_retry: int
     disable_group_push: bool
     push_delay_seconds: float
@@ -66,6 +67,7 @@ class Settings:
             extra_wait_seconds=to_float(cfg.get("extra_wait_seconds"), 0, lo=0, hi=600),
             detail_image_enabled=to_bool(cfg.get("detail_image_enabled"), True),
             render_mode=mode if mode in RENDER_MODES else "auto",
+            render_base64=to_bool(cfg.get("detail_render_base64"), True),
             render_retry=to_int(cfg.get("detail_render_retry"), 3, lo=1, hi=10),
             disable_group_push=to_bool(cfg.get("disable_group_push"), False),
             push_delay_seconds=to_float(cfg.get("push_delay_seconds"), 0, lo=0, hi=600),

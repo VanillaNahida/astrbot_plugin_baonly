@@ -61,6 +61,12 @@
     "hint": "auto：优先使用 AstrBot 文转图，重试全部失败后自动回退本地 Playwright；astrbot：仅用 AstrBot 文转图（需能访问 t2i 端点）；playwright：仅用本地 Playwright（需已安装浏览器内核）",
     "default": "auto"
   },
+  "detail_render_base64": {
+    "description": "使用base64发送图片到渲染后端",
+    "type": "bool",
+    "hint": "开启后卡片中的远程图片会先下载为 base64 内嵌到 HTML 中再渲染，避免渲染端因网络/反爬无法加载图片。关闭则保持原样",
+    "default": true
+  },
   "detail_render_retry": {
     "description": "渲染失败重试次数",
     "type": "int",

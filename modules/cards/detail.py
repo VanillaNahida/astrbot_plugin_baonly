@@ -1,16 +1,22 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import asyncio
+import base64
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+import httpx
+
+from ...utils.log import log
 from ...utils.text import clean, join_nonempty, yuan
 from ...utils.timefmt import event_window, format_clock, format_time_range, now
 from ..api.mapping import MARKER_LABELS
 from ..meta import EVENT_PAGE_URL, SITE_ORIGIN, RuntimeInfo
 from ..render import CardRenderer, render_template
+from ..settings import Settings
 
 _CLOSED_SALE_WORDS = ("售罄", "停售", "结束")
 _INFO_SECTIONS = (("BASE_INFO", "基础信息", "info"), ("ORGANIZER", "主办信息", "badge-check"))
@@ -165,9 +171,10 @@ def _ticket(ticket: dict[str, Any]) -> dict[str, Any]:
 
 
 class DetailCardService:
-    def __init__(self, renderer: CardRenderer, runtime: RuntimeInfo):
+    def __init__(self, renderer: CardRenderer, runtime: RuntimeInfo, settings: Settings):
         self._renderer = renderer
         self._runtime = runtime
+        self._settings = settings
 
     def html(self, detail: dict[str, Any]) -> str:
         return render_template(
@@ -177,7 +184,60 @@ class DetailCardService:
         )
 
     async def render(self, detail: dict[str, Any]) -> Path:
-        return await self._renderer.render(self.html(detail), "baonly_detail_")
+        card = DetailCard.from_api(detail)
+        if self._settings.render_base64:
+            card = await self._embed_images(card)
+        html = render_template(
+            "detail.html.j2",
+            card=card,
+            footer_text=self._runtime.footer(format_clock()),
+        )
+        return await self._renderer.render(html, "baonly_detail_")
+
+    async def _embed_images(self, card: DetailCard) -> DetailCard:
+        urls: list[str] = []
+        urls.extend(card.hero_urls)
+        for guest in card.guests:
+            if avatar := guest.get("avatar"):
+                urls.append(avatar)
+        if not urls:
+            return card
+
+        results = await asyncio.gather(*(self._fetch_image_base64(u) for u in urls))
+        mapping: dict[str, str] = {}
+        for url, data_uri in zip(urls, results, strict=False):
+            if data_uri and data_uri != url:
+                mapping[url] = data_uri
+
+        if not mapping:
+            return card
+
+        new_hero = [mapping.get(u, u) for u in card.hero_urls]
+        new_guests = [
+            {**g, "avatar": mapping.get(g.get("avatar", ""), g.get("avatar", ""))}
+            for g in card.guests
+        ]
+        return replace(card, hero_urls=new_hero, guests=new_guests)
+
+    async def _fetch_image_base64(self, url: str) -> str:
+        if not url or url.startswith("data:"):
+            return url
+        headers = {"User-Agent": self._settings.user_agent}
+        try:
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+                resp = await client.get(url, headers=headers)
+                if resp.status_code != 200:
+                    log.debug(f"图片下载失败 {url}: HTTP {resp.status_code}")
+                    return url
+                content = resp.content
+                mime = resp.headers.get("content-type", "image/jpeg").split(";")[0].strip()
+                if not mime.startswith("image/"):
+                    mime = "image/jpeg"
+                b64 = base64.b64encode(content).decode("ascii")
+                return f"data:{mime};base64,{b64}"
+        except Exception as exc:
+            log.debug(f"图片下载异常 {url}: {exc}")
+            return url
 
     @staticmethod
     def reply_chain(detail: dict[str, Any], image: Path) -> list[Any]:

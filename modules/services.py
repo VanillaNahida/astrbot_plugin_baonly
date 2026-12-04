@@ -40,7 +40,7 @@ class PluginServices:
             settings=settings,
             runtime=runtime,
             catalog=catalog,
-            detail_cards=DetailCardService(renderer, runtime),
+            detail_cards=DetailCardService(renderer, runtime, settings),
             help_cards=HelpCardService(renderer, runtime),
             screenshots=SiteScreenshotter(settings, runtime),
             subscriptions=store,
