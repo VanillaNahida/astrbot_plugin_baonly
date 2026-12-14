@@ -17,6 +17,7 @@
 > [!NOTE]
 >
 > 插件依赖 `playwright` 与 `websockets`。安装后请确保已安装 Chromium 浏览器内核（如未安装，可运行 `playwright install chromium` 安装）。
+> 如果需要使用本插件的功能，需要申请API密钥和添加ip白名单，请加群 295829474 联系管理。
 
 ## 配置
 
